@@ -76,6 +76,7 @@ from common.types import TaskInfo
 from common.config import (
     get_packages,
     get_session_auto_commit,
+    skip_workspace_commit,
     get_session_commit_message,
     get_max_journal_lines,
     is_monorepo,
@@ -276,7 +277,7 @@ def warn_if_parallel_worktree(repo_root: Path) -> None:
     are expected and safe. Only fires when running in a linked git worktree
     (not the main tree) with `session_auto_commit` enabled (#415 quick-fix tier).
     """
-    if not get_session_auto_commit(repo_root):
+    if skip_workspace_commit(repo_root, notify=False) or not get_session_auto_commit(repo_root):
         return
     if not is_git_worktree(repo_root):
         return
@@ -1086,6 +1087,8 @@ def _auto_commit_workspace(repo_root: Path) -> str:
     the user has told git to stay out of this tree, so it is a configured skip
     like ``session_auto_commit: false``, not a failure to retry.
     """
+    if skip_workspace_commit(repo_root):
+        return COMMIT_SKIPPED
     if not get_session_auto_commit(repo_root):
         print(
             "[OK] session_auto_commit: false — skipping git stage/commit.",

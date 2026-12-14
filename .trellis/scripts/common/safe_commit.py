@@ -145,6 +145,7 @@ def safe_archive_paths_to_add(
     repo_root: Path,
     task_name: str | None = None,
     modified_children: list[str] | None = None,
+    archive_dest: Path | None = None,
 ) -> list[str]:
     """Return paths to stage after `task.py archive`.
 
@@ -178,12 +179,11 @@ def safe_archive_paths_to_add(
         # `git add` doesn't choke on the moved-away source). The caller
         # handles the source-side deletes via `git rm --cached`
         # explicitly.
-        if archive_dir.is_dir():
-            paths.append(
-                f"{DIR_WORKFLOW}/{DIR_TASKS}/{DIR_ARCHIVE}"
-            )
+        if archive_dest is None or not archive_dest.is_dir():
+            raise ValueError("Archive commit requires the exact destination directory")
+        paths.append(archive_dest.relative_to(repo_root).as_posix())
         for child_name in modified_children or []:
-            paths.append(f"{DIR_WORKFLOW}/{DIR_TASKS}/{child_name}")
+            paths.append(f"{DIR_WORKFLOW}/{DIR_TASKS}/{child_name}/task.json")
         return paths
 
     # Legacy wide scope (no task_name): preserve old behavior so callers

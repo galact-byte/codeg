@@ -70,3 +70,4 @@ src-tauri/binaries/
 
 # Local AI tooling cache (project-memory scans), regenerated on demand.
 .omc/
+/GEMINI.md

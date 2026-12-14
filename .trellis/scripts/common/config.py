@@ -7,6 +7,8 @@ Reads settings from .trellis/config.yaml with sensible defaults.
 
 from __future__ import annotations
 
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -23,6 +25,7 @@ DEFAULT_SESSION_COMMIT_MESSAGE = "chore: record journal"
 DEFAULT_MAX_JOURNAL_LINES = 2000
 DEFAULT_SESSION_AUTO_COMMIT = True
 DEFAULT_CODEX_DISPATCH_MODE = "auto"
+DEFAULT_DISPATCH_MODE = "auto"
 
 CONFIG_FILE = "config.yaml"
 
@@ -115,6 +118,26 @@ def get_max_journal_lines(repo_root: Path | None = None) -> int:
         return DEFAULT_MAX_JOURNAL_LINES
 
 
+def skip_workspace_commit(repo_root: Path, *, notify: bool = True) -> bool:
+    """Keep machine-local bindings out of shared project configuration."""
+    registry = Path.home() / '.trellis' / 'workspaces.json'
+    try:
+        entries = json.loads(registry.read_text(encoding='utf-8'))
+        root = os.path.normcase(str(repo_root.resolve()))
+        for entry in entries:
+            if os.path.normcase(entry['project']) != root:
+                continue
+            if notify and entry['mode'] == 'external':
+                print('[OK] External workspace: run trellis workspace status before sync.', file=sys.stderr)
+            return True
+        return False
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, KeyError, TypeError):
+        print('[WARN] Invalid workspace registry; skipping automatic commit.', file=sys.stderr)
+        return True
+
+
 def get_session_auto_commit(repo_root: Path | None = None) -> bool:
     """Whether scripts should auto-stage + auto-commit session/task changes.
 
@@ -137,12 +160,45 @@ def get_session_auto_commit(repo_root: Path | None = None) -> bool:
     )
 
 
+def _normalize_dispatch_mode(raw: object, label: str) -> str:
+    mode = str(raw).strip().lower()
+    if mode in ("auto", "inline"):
+        return mode
+    if mode == "sub-agent":
+        return "auto"
+    print(
+        f"[WARN] invalid {label} value: {raw!r}; using inline",
+        file=sys.stderr,
+    )
+    return "inline"
+
+
+def _dispatch_mode_from_config(config: dict) -> str:
+    raw = config.get("dispatch_mode")
+    if raw is None:
+        return DEFAULT_DISPATCH_MODE
+    return _normalize_dispatch_mode(raw, "dispatch_mode")
+
+
+def get_dispatch_mode(repo_root: Path | None = None) -> str:
+    """Return the platform-neutral dispatch mode (top-level ``dispatch_mode``).
+
+    ``auto`` (default) keeps each platform's sub-agent dispatch. ``inline``
+    keeps implement/check work in the main session on every platform.
+    ``sub-agent`` is an alias for ``auto``; invalid values fall back to
+    ``inline`` with a warning, matching ``get_codex_dispatch_mode``.
+    """
+    return _dispatch_mode_from_config(_load_config(repo_root))
+
+
 def get_codex_dispatch_mode(repo_root: Path | None = None) -> str:
     """Return Codex dispatch mode.
 
-    Default is ``auto``, which dispatches Trellis sub-agents and uses native
-    context injection with a child-side fallback. ``inline`` is an explicit
-    opt-out. ``sub-agent`` remains a backwards-compatible alias for ``auto``.
+    ``codex.dispatch_mode`` wins when set; otherwise the top-level
+    ``dispatch_mode`` applies, and both default to ``auto``, which dispatches
+    Trellis sub-agents and uses native context injection with a child-side
+    fallback. ``inline`` is an explicit opt-out. ``sub-agent`` remains a
+    backwards-compatible alias for ``auto``.
 
     Invalid explicit configuration falls back to ``inline`` rather than
     unexpectedly dispatching a sub-agent. This CLI-facing parser is the only
@@ -152,7 +208,7 @@ def get_codex_dispatch_mode(repo_root: Path | None = None) -> str:
     config = _load_config(repo_root)
     codex = config.get("codex")
     if codex is None:
-        return DEFAULT_CODEX_DISPATCH_MODE
+        return _dispatch_mode_from_config(config)
     if not isinstance(codex, dict):
         print(
             f"[WARN] invalid codex config: {codex!r}; using inline",
@@ -160,17 +216,28 @@ def get_codex_dispatch_mode(repo_root: Path | None = None) -> str:
         )
         return "inline"
 
-    raw = codex.get("dispatch_mode", DEFAULT_CODEX_DISPATCH_MODE)
-    mode = str(raw).strip().lower()
-    if mode in ("auto", "inline"):
-        return mode
-    if mode == "sub-agent":
-        return "auto"
-    print(
-        f"[WARN] invalid codex.dispatch_mode value: {raw!r}; using inline",
-        file=sys.stderr,
-    )
-    return "inline"
+    raw = codex.get("dispatch_mode")
+    if raw is None:
+        return _dispatch_mode_from_config(config)
+    return _normalize_dispatch_mode(raw, "codex.dispatch_mode")
+
+
+def get_default_workflow(repo_root: Path | None = None) -> str | None:
+    """Return the team-shared default workflow id from config.yaml.
+
+    Reads the top-level ``default_workflow`` key — a slug naming a variant in
+    ``.trellis/workflows/<id>.md``. Returns None when unset or blank. This is
+    the git-tracked, team-shared default; a per-developer override lives in the
+    gitignored ``.developer`` file (``workflow=<id>``, see
+    ``paths.get_developer_workflow``) and outranks it. Fail-open: a missing or
+    non-string value simply means "no team default" — no warning (this is read
+    on every turn by hooks and must not add per-turn noise).
+    """
+    config = _load_config(repo_root)
+    raw = config.get("default_workflow")
+    if not isinstance(raw, str):
+        return None
+    return raw.strip() or None
 
 
 DEFAULT_CONTEXT_INJECTION_MAX_FILE_BYTES = 32768
