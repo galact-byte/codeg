@@ -84,7 +84,7 @@
     ".trellis/scripts/task.py": "b4af3016462ff01e40d58ae6fc712928b363e0831f6840828fec66d511fcf166",
     ".trellis/scripts/__init__.py": "1242be5b972094c2e141aecbe81a4efd478f6534e3d5e28306374e6a18fcf46c",
     ".trellis/workflow.md": "925b12bd8d6d70e96ae730435134300eda47aeff8072b0a1454cf9391da9276c",
-    ".trellis/scripts/python.cjs": "aa15c85bbf62a919dfb979c4e7926a46f5217e3a831b4f38d3e677a0ee3e60de",
+    ".trellis/scripts/python.cjs": "6a3044c40a672726ea169e9f10d6194d86ecf8271e86fbf7f1fa4305c61bbcd9",
     ".trellis/scripts/common/workflow_selection.py": "b136d6ae41aac95f4d5f425b641b62b7002f7cff2d26aa44b056cef9a2242753",
     ".trellis/scripts/common/spec_match.py": "a388f5d8282ad2143dec862cd7969ee55da986c7ce9ee7ebdf83eb0dd1abd003",
     ".trellis/scripts/common/spec_inject.py": "db93666b9722d7ea33e1bd82e7fc2e2e808c290344a8f5bf9d3a03add45f6656",
